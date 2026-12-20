@@ -128,3 +128,34 @@ The full rules are in `CLAUDE.md`. The ones that matter most here:
 - Every price says "+ GST".
 - Never name Wix; say "website builder".
 - No invented testimonials or figures.
+
+## 4. Also worth knowing (added 21 Dec 2026)
+
+**Timers and where things run.**
+- The Sunday push timer is on. It last ran on Sun 20 Dec and runs next on Sun 27 Dec at 18:00 AEST.
+- Both author timers (`airep-social-author@write` and `@film`) are off.
+- The whole chain runs on the Linux box only: the env file, the systemd user units and everything under
+  `../tools/` (the film rigs and the social gallery). The units are mirrored in linux-setup.
+- From any other machine, the only way to change what gets posted is to push to `main`. The box pulls before
+  every Sunday run.
+
+**When the next quarter has to land.** Each Sunday run queues the next 14 days.
+- Posts dated from 26 Feb onward must be on `main` before the Sun 21 Feb 2027 run, which is the first run whose
+  window reaches them.
+- Aim for about 7 Feb, so there's time to review them.
+- If the author timers come back instead of hand-written posts:
+  - `deploy/briefs/write.md` and `deploy/briefs/film.md` need website-voice prompts first;
+  - `docs/YEAR.md` and `docs/WEBSITES.md` need the new months.
+
+**Rules the sections above leave out.**
+- Never run `push.py --live` from any session. Only the timer does that.
+- Showcase only sites that are listed on intelliai.au/work/, and never a pitch demo. A client site can be
+  featured once it is listed there.
+
+**Known gaps in `push.py`.** These are low priority and still unfixed.
+- If Buffer times out after accepting a post, the next Sunday creates it again. Nothing dedupes by source,
+  channel and due time.
+- State is keyed by file name, so renaming a post that has already been pushed posts it again. Re-dating the
+  held enquiry film is safe, because it was never pushed.
+- If `main` diverges, `run.sh`'s fast-forward-only pull fails and it sends an alert. Nothing is scheduled until
+  someone rebases.
