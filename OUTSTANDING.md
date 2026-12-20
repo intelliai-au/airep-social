@@ -129,7 +129,7 @@ The full rules are in `CLAUDE.md`. The ones that matter most here:
 - Never name Wix; say "website builder".
 - No invented testimonials or figures.
 
-## 4. Also worth knowing (added 21 Dec 2026)
+## 5. Also worth knowing (added 21 Dec 2026)
 
 **Timers and where things run.**
 - The Sunday push timer is on. It last ran on Sun 20 Dec and runs next on Sun 27 Dec at 18:00 AEST.
@@ -166,5 +166,12 @@ The full rules are in `CLAUDE.md`. The ones that matter most here:
 
 ## From the memory-notes check (21 Dec)
 
-- **`CLAUDE.md`'s opening paragraph is out of date**: it says the plan is stopped with timers disabled. Keiran restarted it on 18 Nov and the Sunday timer is on (section 4). It also says the AIREP grid resumes after 26 Feb, as does `docs/YEAR.md`; what runs after 25 Feb is Keiran's call (section 3), so fix both once he decides.
+- **`CLAUDE.md`'s opening paragraph is out of date**: it says the plan is stopped with timers disabled. Keiran restarted it on 18 Nov and the Sunday timer is on (section 5). It also says the AIREP grid resumes after 26 Feb, as does `docs/YEAR.md`; what runs after 25 Feb is Keiran's call (section 3), so fix both once he decides.
 - **Facebook's authorisation lapsed once (May 2026)** and only Keiran can reconnect it in Buffer; `push.py --alert` reports a disconnected page. A post is vetoed with Astrid's Telegram Skip card or by deleting it from Buffer's queue before it goes out.
+
+## Added when the 21 Dec sessions were wrapped up
+
+From the data audit. Only what the sections above don't have; not re-checked since.
+
+- **`README.md` is out of date too.** Its "Install" section says the same as `CLAUDE.md`'s opening: the timers were disabled on 16 Nov and the Buffer queue was emptied. In fact `airep-social.timer` is enabled, and `state/` has a commit for every Sunday push from 22 Nov to 20 Dec. Only the two author timers are off. Update it together with `CLAUDE.md`. [README "Install"; `git log -- state/`]
+- **Where the old grid comes back (goes with section 3).** After 26 Feb the old slot grid comes back unless the window is extended (`schedule.WEBSITE_LED_SLOTS`).
