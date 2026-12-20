@@ -151,6 +151,10 @@ The full rules are in `CLAUDE.md`. The ones that matter most here:
 - Never run `push.py --live` from any session. Only the timer does that.
 - Showcase only sites that are listed on intelliai.au/work/, and never a pitch demo. A client site can be
   featured once it is listed there.
+- One is close: the client site the "Not yet" comment in `sites.yaml` (about line 68) waits for went live on
+  3 Dec. Add it to `sites.yaml` once it appears on intelliai.au/work/ (an open item in airep's OUTSTANDING.md).
+  The 27 Jan review post (`content/2027-01-27-*.yaml`, comment near line 13) has no shot for the same reason,
+  so it can get one then. [sites.yaml] [airep `core/views/public.py` comments, 21 Dec]
 
 **Known gaps in `push.py`.** These are low priority and still unfixed.
 - If Buffer times out after accepting a post, the next Sunday creates it again. Nothing dedupes by source,
