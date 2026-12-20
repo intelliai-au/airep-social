@@ -101,6 +101,23 @@ Both `airep-social-author@write.timer` and `airep-social-author@film.timer` are 
 prompts still read as AIREP posts. `push.py` warns as the end gets close. The held month film
 (dated 5 Mar) belongs in that next quarter.
 
+## 4. Formats suggested for the next quarter (27 Nov sales research)
+
+A research session on 27 Nov 2026 looked at what content helps sell website builds. Its
+notes are kept outside this repo. Nothing in it is approved: check with Keiran before
+writing any of these. It feeds section 3.
+
+- **One job, twenty seconds.** A single task on a built demo site, with captions: booking
+  a table, joining a gym and paying, asking a tradie for a quote.
+- **A local owner asked.** One real question as the caption and a straight answer,
+  including when the answer is no.
+- **The 48-hour build.** A 30 to 45 second screen time-lapse of a demo being built for an
+  invented business, with a clock in the corner.
+- **Launch-day handover.** Twenty seconds of a new site on its owner's phone, with their OK.
+- It advised no more than two company posts a week. The schedule to 25 Feb already runs at
+  one to three a week, so there is nothing to cut.
+- Any piece to camera is Keiran's to make himself. "Company voice only" still holds here.
+
 ## Rules for this repo
 
 The full rules are in `CLAUDE.md`. The ones that matter most here:
