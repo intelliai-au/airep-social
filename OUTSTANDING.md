@@ -163,3 +163,8 @@ The full rules are in `CLAUDE.md`. The ones that matter most here:
   held enquiry film is safe, because it was never pushed.
 - If `main` diverges, `run.sh`'s fast-forward-only pull fails and it sends an alert. Nothing is scheduled until
   someone rebases.
+
+## From the memory-notes check (21 Dec)
+
+- **`CLAUDE.md`'s opening paragraph is out of date**: it says the plan is stopped with timers disabled. Keiran restarted it on 18 Nov and the Sunday timer is on (section 4). It also says the AIREP grid resumes after 26 Feb, as does `docs/YEAR.md`; what runs after 25 Feb is Keiran's call (section 3), so fix both once he decides.
+- **Facebook's authorisation lapsed once (May 2026)** and only Keiran can reconnect it in Buffer; `push.py --alert` reports a disconnected page. A post is vetoed with Astrid's Telegram Skip card or by deleting it from Buffer's queue before it goes out.
