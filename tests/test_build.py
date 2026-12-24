@@ -63,6 +63,21 @@ class RenderHtmlTests(unittest.TestCase):
             with self.assertRaisesRegex(build.BuildError, "run shots.py"):
                 build.render_html("website", {"shot": "shots/missing.png"}, site_dir=site)
 
+    def test_a_screenshot_outside_site_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp) / "site"
+            site.mkdir()
+            (Path(tmp) / "secret.png").write_bytes(b"not for a post")
+            with self.assertRaisesRegex(build.BuildError, "outside site/"):
+                build.render_html("website", {"shot": "../secret.png"}, site_dir=site)
+
+    def test_a_quote_in_a_field_cannot_end_an_attribute(self) -> None:
+        out = build.render_html(
+            "pain", {"rows": [{"c2": "x", "c2_class": 'a" onload="b', "c1": "it's"}]}
+        )
+        self.assertNotIn('onload="b', out)
+        self.assertIn("it&#x27;s", out)
+
     def test_unknown_template_is_an_error(self) -> None:
         with self.assertRaises(build.BuildError):
             build.render_html("nope", {})

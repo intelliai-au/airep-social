@@ -171,6 +171,26 @@ class ValidationTests(unittest.TestCase):
             with self.assertRaises(posts.ContentError, msg=name):
                 posts.parse_post(_write(self.tmp, name, body))
 
+    def test_a_template_or_shot_cannot_name_a_file_outside_its_folder(self) -> None:
+        # build.py opens templates/<template>.html and inlines site/<fields.shot>, and
+        # author.py runs it outside the writing session's sandbox: a path that climbs
+        # out would have it read whatever the box's user can (the env file).
+        bad = {
+            GOOD.replace("template: field_note", "template: ../deploy/briefs/write"): "template",
+            GOOD.replace("template: field_note", "template: /etc/hosts"): "template",
+            GOOD.replace("template: field_note", "template: [website]"): "template",
+            GOOD + "fields: {shot: ../../.config/airep-social/env}\n": "fields.shot",
+            GOOD + "fields: {shot: /etc/hostname}\n": "fields.shot",
+            GOOD + "fields: {shot: shots/../../state/pushed.json}\n": "fields.shot",
+        }
+        for body, reason in bad.items():
+            with self.assertRaisesRegex(posts.ContentError, reason, msg=body):
+                posts.parse_post(_write(self.tmp, "2026-11-18-x.yaml", body))
+        ok = posts.parse_post(
+            _write(self.tmp, "2026-11-18-x.yaml", GOOD + "fields: {shot: shots/x-phone.png}\n")
+        )
+        self.assertEqual(ok.fields["shot"], "shots/x-phone.png")
+
     def test_one_post_per_day(self) -> None:
         _write(self.tmp, "2026-11-18-a.yaml", GOOD)
         _write(self.tmp, "2026-11-18-b.yaml", GOOD)

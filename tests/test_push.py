@@ -213,6 +213,28 @@ class LiveGuardTests(unittest.TestCase):
                 self.assertEqual(push.main(["--alert", "x", "--env", str(env_path)]), 2)
         self.assertEqual(sent, ["git pull failed"])
 
+    def test_a_failed_webhook_is_one_line_that_never_shows_its_url(self) -> None:
+        # requests names the URL in its error, and the webhook's URL is the credential:
+        # a traceback in the journal would carry it.
+        with tempfile.TemporaryDirectory() as tmp:
+            env_path = Path(tmp) / "env"
+            env_path.write_text("ASTRID_WEBHOOK_URL=https://example.invalid/webhooks/hook-id\n")
+            os.chmod(env_path, 0o600)
+
+            def refuse(url, *_a, **_k):
+                raise push.requests.HTTPError(f"404 Client Error: Not Found for url: {url}")
+
+            err = io.StringIO()
+            with (
+                unittest.mock.patch.object(push, "notify", refuse),
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(err),
+            ):
+                code = push.main(["--alert", "x", "--env", str(env_path)])
+        self.assertEqual(code, 1)
+        self.assertIn("HTTPError", err.getvalue())
+        self.assertNotIn("hook-id", err.getvalue())
+
 
 class EnvTests(unittest.TestCase):
     def test_env_file_must_be_private(self) -> None:

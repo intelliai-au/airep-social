@@ -64,7 +64,11 @@ SHOTS_TIMEOUT_S = 25 * 60
 # Only these may reach the child session's environment with a value. Anything that looks
 # like a credential is blanked, and ANTHROPIC_API_KEY always is: with no key the CLI
 # falls back to the box's Claude Code login, which is the whole point of this script.
-_SECRET_LIKE = re.compile(r"(API_KEY|TOKEN|SECRET|PASSWORD|PASSWD|DSN|DATABASE_URL)", re.I)
+_SECRET_LIKE = re.compile(
+    r"(API_KEY|ACCESS_KEY|PRIVATE_KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|DSN"
+    r"|DATABASE_URL|WEBHOOK)",
+    re.I,
+)
 
 _YEAR_ROW = re.compile(r"^\|\s*(\d{4})-(\d{2})\s*\|(.*)\|\s*$")
 
@@ -172,7 +176,7 @@ def year_rows(text: str) -> dict[tuple[int, int], MonthBrief]:
 
 def month_brief(year: int, month: int, year_text: str | None = None) -> MonthBrief:
     """The YEAR.md row for a month; a month outside the table still gets a usable brief."""
-    text = year_text if year_text is not None else YEAR_MD.read_text()
+    text = year_text if year_text is not None else YEAR_MD.read_text(encoding="utf-8")
     row = year_rows(text).get((year, month))
     if row is None:
         row = MonthBrief(
@@ -216,7 +220,7 @@ def render_brief(
     phase: str, brief: MonthBrief, days: list[date], *, python: str, films_present: list[str]
 ) -> str:
     """Fill deploy/briefs/<phase>.md for one month."""
-    template = Template((BRIEFS / f"{phase}.md").read_text())
+    template = Template((BRIEFS / f"{phase}.md").read_text(encoding="utf-8"))
     named = [f for f in films_present if f in brief.films]
     if phase == "write":
         film_rule = (
@@ -630,9 +634,8 @@ def notify(report: RunReport) -> None:
     if not url:
         return
     head = "AIREP social author" + ("" if report.ok else " FAILED")
-    text = "\n".join([f"{head} · {report.phase} · {datetime.now():%a %d %b %H:%M}", *report.lines])[
-        :3500
-    ]
+    stamp = datetime.now(schedule.AEST)  # as push.py's summary, whatever the box's zone
+    text = "\n".join([f"{head} · {report.phase} · {stamp:%a %d %b %H:%M}", *report.lines])[:3500]
     try:
         push.notify(url, env.get("ASTRID_WEBHOOK_SECRET", ""), text)
     except Exception as exc:  # noqa: BLE001
@@ -644,7 +647,7 @@ def notify(report: RunReport) -> None:
 
 def system_append(wt: Path) -> str:
     """The repo's CLAUDE.md plus the unattended-run rules."""
-    rules = (wt / "CLAUDE.md").read_text()
+    rules = (wt / "CLAUDE.md").read_text(encoding="utf-8")
     return (
         rules + "\n\n## This is an unattended run\n"
         "Nobody will answer a question: decide and proceed. Never run `git push`, never run "
@@ -697,7 +700,7 @@ def phase_write(
             report.say("  reviewer: skipped, the earlier attempt reviewed the month")
         elif res.ok:
             render_month(wt, python, brief.key, report)  # so the reviewer can see the PNGs
-            review = Template((BRIEFS / "review.md").read_text()).safe_substitute(
+            review = Template((BRIEFS / "review.md").read_text(encoding="utf-8")).safe_substitute(
                 month_name=brief.name,
                 month=brief.key,
                 python=f'"{python}"',
@@ -776,7 +779,7 @@ def phase_shipped(today: date, python: str, report: RunReport, *, dry_run: bool)
         return
     py, pm = add_months(today, -1)
     prev_month = f"{calendar.month_name[pm]} {py}"
-    prompt = Template((BRIEFS / "shipped.md").read_text()).safe_substitute(
+    prompt = Template((BRIEFS / "shipped.md").read_text(encoding="utf-8")).safe_substitute(
         file=f"content/{post.slug}.yaml",
         slug=post.slug,
         prev_month=prev_month,
@@ -811,6 +814,13 @@ def phase_shipped(today: date, python: str, report: RunReport, *, dry_run: bool)
         report.fail(f"{post.slug} not refreshed; worktree kept at {wt}")
 
 
+def _month(value: str) -> str:
+    """argparse type for --month: a real YYYY-MM, or a usage error instead of a traceback."""
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", value):
+        raise argparse.ArgumentTypeError(f"{value!r} is not a month like 2027-02")
+    return value
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -818,7 +828,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--dry-run", action="store_true", help="print the plan and briefs; no session"
     )
-    parser.add_argument("--month", help="YYYY-MM: only this month (write) or this month's films")
+    parser.add_argument(
+        "--month", type=_month, help="YYYY-MM: only this month (write) or this month's films"
+    )
     parser.add_argument("--today", help="YYYY-MM-DD, with --dry-run only")
     parser.add_argument("--python", default=os.environ.get("AIREP_SOCIAL_PYTHON") or sys.executable)
     args = parser.parse_args(argv)

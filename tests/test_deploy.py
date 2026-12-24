@@ -19,7 +19,9 @@ DEPLOY = ROOT / "deploy"
 # The units hard-code the canonical checkout (systemd wants absolute paths), while the
 # tests may run from an author.py worktree under ~/.local/state, so the expected path is
 # never derived from the test file's own location (that failed the first December run).
-CANONICAL = Path.home() / "Documents" / "Github Projects" / "airep-social"
+# Nor from Path.home(): the units name the home box's user, so the tests failed for
+# anybody else (a second machine, a CI runner).
+CANONICAL = Path("/home/keiran/Documents/Github Projects/airep-social")
 UNITS = (
     "airep-social.service",
     "airep-social.timer",

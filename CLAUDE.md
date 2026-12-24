@@ -10,9 +10,10 @@ hashtags. Change a choice there, then here.
 A year of LinkedIn Page + Facebook Page posts for Intelli AI's ERP, AIREP, plus a Friday
 post for Intelli AI's website-build service (since 2026-11-08), scheduled through Buffer
 by a Sunday timer on the home box. **From 23 Nov 2026 to 26 Feb 2027 the plan is
-website-led** (see "The website-led quarter" below). **The plan has been stopped since
-16 Nov 2026:** the timers are disabled and the Buffer queue is empty. Keiran decides when
-it goes live again. `content/` holds one YAML per post,
+website-led** (see "The website-led quarter" below). **The Sunday push is live:** the plan was stopped
+on 16 Nov 2026 and Keiran restarted it on 18 Nov, so `airep-social.timer` schedules every
+Sunday and whatever is on `main` by then goes out. The two author timers are still off
+(OUTSTANDING.md, section 5). `content/` holds one YAML per post,
 `build.py` renders the images, `push.py` schedules the next fortnight, `site/` is served
 by GitHub Pages so Buffer can fetch each asset from a public URL. See README.md.
 

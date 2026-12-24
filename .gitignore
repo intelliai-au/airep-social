@@ -8,3 +8,5 @@ env
 .env
 # shots.py's half-encoded film: never committed, even when a run is killed mid-encode
 site/video/*.part.mp4
+# state.py's half-written save, swapped into pushed.json when complete
+state/*.tmp

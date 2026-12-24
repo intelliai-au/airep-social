@@ -29,6 +29,11 @@ _HASHTAG = re.compile(r"^[A-Za-z0-9_]+$")
 # no "..", no absolute path, no stray "site/" prefix.
 _IMAGE_PATH = re.compile(r"^images/(legacy/)?[A-Za-z0-9][A-Za-z0-9._-]*\.(png|jpe?g)$")
 _VIDEO_PATH = re.compile(r"^video/[A-Za-z0-9][A-Za-z0-9._-]*\.mp4$")
+# build.py also opens templates/<template>.html and inlines site/<fields.shot>, so the
+# same rule holds for them: a template is a bare name and a shot is one PNG under shots/.
+# Unchecked, `shot: ../../.config/airep-social/env` had build.py read the env file.
+_TEMPLATE_NAME = re.compile(r"^[a-z][a-z0-9_]*$")
+_SHOT_PATH = re.compile(r"^shots/[A-Za-z0-9][A-Za-z0-9._-]*\.png$")
 
 
 class ContentError(ValueError):
@@ -130,6 +135,8 @@ def parse_post(path: Path) -> Post:
     if thumb is not None and (not isinstance(thumb, int) or isinstance(thumb, bool) or thumb < 0):
         errors.append(f"thumbnail_offset_ms must be whole milliseconds, e.g. 3000, not {thumb!r}")
     template = raw.get("template")
+    if template is not None and not (isinstance(template, str) and _TEMPLATE_NAME.match(template)):
+        errors.append(f"template must be a name from templates/, e.g. website, not {template!r}")
     if template and video:
         errors.append("a video post has no template")
 
@@ -145,6 +152,8 @@ def parse_post(path: Path) -> Post:
     fields = raw.get("fields") or {}
     if not isinstance(fields, dict):
         errors.append("fields must be a mapping, e.g. fields: {headline: ...}")
+    elif "shot" in fields and not _SHOT_PATH.match(str(fields["shot"])):
+        errors.append(f"fields.shot must be shots/<name>.png under site/, not {fields['shot']!r}")
 
     linkedin = str(raw.get("linkedin", ""))
     facebook = str(raw.get("facebook", ""))

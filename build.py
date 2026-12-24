@@ -59,7 +59,9 @@ class BuildError(RuntimeError):
 
 def _value(value: object) -> str:
     """Escape a field; `*phrase*` becomes the one blue italic phrase."""
-    text = html.escape(str(value), quote=False)
+    # Quotes too: some placeholders sit inside an attribute (class="{{c2_class}}",
+    # class="device {{frame}}"), where a bare quote would end it.
+    text = html.escape(str(value))
     return _EMPHASIS.sub(r"<em>\1</em>", text)
 
 
@@ -79,6 +81,10 @@ def _rows(template: str, rows: list[dict], templates_dir: Path) -> str:
 def _data_uri(rel: str, site_dir: Path) -> str:
     """``data:image/png;base64,…`` for a PNG under site/; a missing file is a BuildError."""
     path = site_dir / rel
+    # posts.py already refuses anything but shots/<name>.png; checked again here because
+    # render_html is also called directly, and this file's bytes end up in the output.
+    if not path.resolve().is_relative_to(site_dir.resolve()):
+        raise BuildError(f"screenshot {rel} is outside site/")
     if not path.is_file():
         raise BuildError(f"screenshot {rel} is not in site/ (run shots.py)")
     return "data:image/png;base64," + base64.b64encode(path.read_bytes()).decode("ascii")
