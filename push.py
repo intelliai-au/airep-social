@@ -105,13 +105,16 @@ def telegram_text(
         f"Scheduled {scheduled} of {len(plan)} posts in Buffer "
         f"(LinkedIn {counts['linkedin']}, Facebook {counts['facebook']}):",
     ]
+    times = " / ".join(
+        f"{CHANNEL_LABEL[ch]} {schedule.POST_TIMES[ch]:%H:%M}" for ch in schedule.CHANNELS
+    )
     seen: set[str] = set()
     for item in plan:
         if item.slug in seen:
             continue
         seen.add(item.slug)
         post = by_slug[item.slug]
-        lines.append(f"• {item.date:%a %d %b} · {post.slot} · LI 07:30 / FB 18:30")
+        lines.append(f"• {item.date:%a %d %b} · {post.slot} · {times}")
         lines.append(f"  {asset_url(base, post)}")
     for alert in alerts:
         lines.append(f"⚠ {alert}")
@@ -140,6 +143,21 @@ def notify(url: str, secret: str, text: str) -> None:
         headers["X-Hub-Signature-256"] = f"sha256={digest}"
     response = requests.post(url, data=body, headers=headers, timeout=20)
     response.raise_for_status()
+
+
+def send(env: dict[str, str], text: str) -> bool:
+    """notify() with the env's webhook; False, with one stderr line, when it fails.
+
+    The line names the kind of failure only. requests puts the URL in its error text,
+    and the webhook's URL is what lets a caller post to Telegram as this job, so the
+    error itself is never printed (run.sh's output is kept in the journal).
+    """
+    try:
+        notify(env["ASTRID_WEBHOOK_URL"], env.get("ASTRID_WEBHOOK_SECRET", ""), text)
+    except requests.RequestException as exc:
+        print(f"error: the Telegram webhook failed ({type(exc).__name__})", file=sys.stderr)
+        return False
+    return True
 
 
 def head_once(url: str) -> bool:
@@ -181,6 +199,27 @@ def _now(today: str | None) -> datetime:
     return datetime.now(schedule.AEST)
 
 
+def _list_channels(env: dict[str, str]) -> int:
+    """--channels: every Buffer channel the key can see, with the id env.example asks for."""
+    for ch in buffer_api.list_channels(env["BUFFER_API_KEY"]):
+        flag = " (DISCONNECTED)" if ch["isDisconnected"] else ""
+        print(f"{ch['service']:<10} {ch['id']}  {ch['name']}{flag}  org {ch['organization_id']}")
+    return 0
+
+
+def _list_sent(env: dict[str, str]) -> int:
+    """--sent: the legacy import's question, which captions already ran on each page."""
+    ids = [env["BUFFER_LINKEDIN_CHANNEL_ID"], env["BUFFER_FACEBOOK_CHANNEL_ID"]]
+    orgs = {ch["organization_id"] for ch in buffer_api.list_channels(env["BUFFER_API_KEY"])}
+    for org_id in sorted(orgs):
+        for post in buffer_api.sent_posts(env["BUFFER_API_KEY"], org_id, ids):
+            service = (post.get("channel") or {}).get("service", "?")
+            # A plain string, not a one-element list repr.
+            first_line = next(iter((post.get("text") or "").strip().splitlines()), "")
+            print(f"{(post.get('dueAt') or '')[:10]} {service:<9} {post.get('id')}  {first_line}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI entry; returns a process exit code."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -218,30 +257,14 @@ def main(argv: list[str] | None = None) -> int:
         if not env.get("ASTRID_WEBHOOK_URL"):
             print(f"error: {args.env} has no ASTRID_WEBHOOK_URL", file=sys.stderr)
             return 2
-        notify(env["ASTRID_WEBHOOK_URL"], env.get("ASTRID_WEBHOOK_SECRET", ""), args.alert)
-        return 0
+        return 0 if send(env, args.alert) else 1
 
-    if args.channels:
-        for ch in buffer_api.list_channels(env["BUFFER_API_KEY"]):
-            flag = " (DISCONNECTED)" if ch["isDisconnected"] else ""
-            print(
-                f"{ch['service']:<10} {ch['id']}  {ch['name']}{flag}  org {ch['organization_id']}"
-            )
-        return 0
-
-    if args.sent:
-        # The legacy import's question: which 2026 captions already ran on each page.
-        ids = [env["BUFFER_LINKEDIN_CHANNEL_ID"], env["BUFFER_FACEBOOK_CHANNEL_ID"]]
-        orgs = {ch["organization_id"] for ch in buffer_api.list_channels(env["BUFFER_API_KEY"])}
-        for org_id in sorted(orgs):
-            for post in buffer_api.sent_posts(env["BUFFER_API_KEY"], org_id, ids):
-                service = (post.get("channel") or {}).get("service", "?")
-                # A plain string, not a one-element list repr.
-                first_line = next(iter((post.get("text") or "").strip().splitlines()), "")
-                print(
-                    f"{(post.get('dueAt') or '')[:10]} {service:<9} {post.get('id')}  {first_line}"
-                )
-        return 0
+    if args.channels or args.sent:
+        try:
+            return _list_channels(env) if args.channels else _list_sent(env)
+        except buffer_api.BufferError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 1
 
     try:
         post_list = posts_mod.load_posts(args.content)
@@ -250,8 +273,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.live and not args.no_notify:
             # One bad file holds back the whole fortnight, and on a Sunday nobody reads
             # stderr: say so where the weekly summary would have gone.
-            text = f"⚠ AIREP social: nothing scheduled, a content file does not load.\n{exc}"
-            notify(env["ASTRID_WEBHOOK_URL"], env.get("ASTRID_WEBHOOK_SECRET", ""), text)
+            send(env, f"⚠ AIREP social: nothing scheduled, a content file does not load.\n{exc}")
         return 2
     by_slug = {p.slug: p for p in post_list}
     pushed = state_mod.load_state(args.state)
@@ -368,9 +390,10 @@ def main(argv: list[str] | None = None) -> int:
         dry_run=False,
     )
     print(text)
-    if not args.no_notify:
-        notify(env["ASTRID_WEBHOOK_URL"], env.get("ASTRID_WEBHOOK_SECRET", ""), text)
-    return 1 if alerts else 0
+    # A summary that did not arrive fails the unit: the posts are in Buffer and in the
+    # state file either way, but nobody was told what to veto.
+    notified = args.no_notify or send(env, text)
+    return 1 if alerts or not notified else 0
 
 
 if __name__ == "__main__":

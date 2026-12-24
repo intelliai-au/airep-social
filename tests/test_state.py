@@ -25,6 +25,16 @@ class StateTests(unittest.TestCase):
             raw = json.loads(path.read_text())
             self.assertEqual(list(raw["posts"]), ["2026-11-17-y", "2026-11-18-x"])  # sorted
 
+    def test_a_save_leaves_no_scratch_file_behind(self) -> None:
+        # save_state writes beside the file and swaps it in, so a killed run never
+        # leaves a truncated pushed.json; run.sh commits the folder's one file.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "state" / "pushed.json"
+            state.save_state({"s": {"linkedin": {"post_id": "p"}}}, path)
+            state.save_state({}, path)
+            self.assertEqual([p.name for p in path.parent.iterdir()], ["pushed.json"])
+            self.assertEqual(state.load_state(path), {})
+
 
 if __name__ == "__main__":
     unittest.main()

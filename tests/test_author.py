@@ -127,8 +127,19 @@ class EnvTests(unittest.TestCase):
                 "PGPASSWORD": "p",
                 "CLAUDECODE": "1",
                 "CLAUDE_CODE_MESSAGING_SOCKET": "/run/x",
+                "AWS_SECRET_ACCESS_KEY": "a",
+                "AWS_ACCESS_KEY_ID": "b",
+                "ASTRID_WEBHOOK_URL": "https://example.invalid/webhooks/id",
+                "GOOGLE_APPLICATION_CREDENTIALS": "/h/key.json",
             }
         )
+        for name in (
+            "AWS_SECRET_ACCESS_KEY",
+            "AWS_ACCESS_KEY_ID",
+            "ASTRID_WEBHOOK_URL",
+            "GOOGLE_APPLICATION_CREDENTIALS",
+        ):
+            self.assertEqual(env[name], "", name)
         self.assertEqual(env["ANTHROPIC_API_KEY"], "")
         self.assertEqual(env["GITHUB_TOKEN"], "")
         self.assertEqual(env["PGPASSWORD"], "")
@@ -136,6 +147,14 @@ class EnvTests(unittest.TestCase):
         self.assertEqual(env["CLAUDE_CODE_MESSAGING_SOCKET"], "")
         self.assertNotIn("HOME", env)
         self.assertEqual(env["DISABLE_AUTOUPDATER"], "1")
+
+    def test_a_month_that_is_not_one_is_a_usage_error(self) -> None:
+        import contextlib
+        import io
+
+        for bad in ("2027-13", "feb", "2027-2"):
+            with self.assertRaises(SystemExit, msg=bad), contextlib.redirect_stderr(io.StringIO()):
+                author.main(["write", "--dry-run", "--month", bad])
 
     def test_api_key_blanked_even_when_absent(self) -> None:
         self.assertEqual(author.env_overrides({})["ANTHROPIC_API_KEY"], "")

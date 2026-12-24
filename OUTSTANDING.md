@@ -81,7 +81,7 @@ Buffer's guide: https://support.buffer.com/article/568-connecting-your-instagram
 **The code changes, once it's connected.** Right now only LinkedIn and Facebook are wired up:
 - `schedule.py:15`: add `"instagram"` to `CHANNELS`.
 - `push.py`: add `BUFFER_INSTAGRAM_CHANNEL_ID` to the required env list (~line 30), the
-  `--sent` ids (~line 234) and `channel_ids` (~line 292).
+  `--sent` ids (`_list_sent`) and `channel_ids` in `main`.
 - `env.example`: add `BUFFER_INSTAGRAM_CHANNEL_ID=`. The real value goes only in
   `~/.config/airep-social/env`, never in the tree. `push.py --channels` lists the id.
 - `posts.py`: add an `instagram` caption field with its own rules:
@@ -90,7 +90,7 @@ Buffer's guide: https://support.buffer.com/article/568-connecting-your-instagram
   - Decide what happens to posts with no Instagram caption: skip them, or fall back to the
     Facebook text minus the link.
 - Instagram posts need a picture or video. The feed takes the 4:5 cuts; Reels take 9:16.
-- Run `python -m unittest` (currently 111 tests), then a dry run with `push.py`.
+- Run `python -m unittest` (currently 117 tests), then a dry run with `push.py`.
   **Never run `push.py --live` by hand.** The timer does that.
 
 ## 3. The content runs out on 25 Feb 2027
@@ -166,12 +166,11 @@ The full rules are in `CLAUDE.md`. The ones that matter most here:
 
 ## From the memory-notes check (21 Dec)
 
-- **`CLAUDE.md`'s opening paragraph is out of date**: it says the plan is stopped with timers disabled. Keiran restarted it on 18 Nov and the Sunday timer is on (section 5). It also says the AIREP grid resumes after 26 Feb, as does `docs/YEAR.md`; what runs after 25 Feb is Keiran's call (section 3), so fix both once he decides.
+- **`CLAUDE.md` and `docs/YEAR.md` say the AIREP grid resumes after 26 Feb.** What runs after 25 Feb is Keiran's call (section 3), so fix both once he decides. (The stale "plan is stopped" openings of `CLAUDE.md` and `README.md` were corrected on 24 Dec.)
 - **Facebook's authorisation lapsed once (May 2026)** and only Keiran can reconnect it in Buffer; `push.py --alert` reports a disconnected page. A post is vetoed with Astrid's Telegram Skip card or by deleting it from Buffer's queue before it goes out.
 
 ## Added when the 21 Dec sessions were wrapped up
 
 From the data audit. Only what the sections above don't have; not re-checked since.
 
-- **`README.md` is out of date too.** Its "Install" section says the same as `CLAUDE.md`'s opening: the timers were disabled on 16 Nov and the Buffer queue was emptied. In fact `airep-social.timer` is enabled, and `state/` has a commit for every Sunday push from 22 Nov to 20 Dec. Only the two author timers are off. Update it together with `CLAUDE.md`. [README "Install"; `git log -- state/`]
 - **Where the old grid comes back (goes with section 3).** After 26 Feb the old slot grid comes back unless the window is extended (`schedule.WEBSITE_LED_SLOTS`).

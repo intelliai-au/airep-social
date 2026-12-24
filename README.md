@@ -92,9 +92,11 @@ Everything is idempotent, so a failed run can simply run again.
 
 ### Install (installed on the home box since 2026-11-08)
 
-**Stopped since 16 Nov 2026.** The three timers are disabled and the Buffer queue was
-emptied. The website-led content is written and waiting. Re-enabling the timers below is
-Keiran's call.
+**The Sunday push is on; the author timers are off.** Everything was stopped on
+16 Nov 2026 and Keiran restarted the plan on 18 Nov: `airep-social.timer` has scheduled
+every Sunday since 22 Nov (`git log -- state/`). The two `airep-social-author@` timers
+stay disabled while the website-led content is written by hand; re-enabling them is
+Keiran's call (OUTSTANDING.md, sections 3 and 5).
 
 ```
 # Same style as linux-setup/install.sh: copy the units, reload, enable the timer.
@@ -214,5 +216,7 @@ ruff check .
 ```
 
 The tests cover the cadence and Christmas gap, the 6-a-channel cap, the dry run, the
-state file, the content rules and `build.py`'s skip-existing logic. They never touch
+state file, the content rules (including that an `image`, `video`, `template` or
+`fields.shot` can only name a file in its own folder), `build.py`'s skip-existing logic,
+the authoring run's guards and the systemd units. They never touch
 Buffer or the network.

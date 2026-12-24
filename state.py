@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 STATE_PATH = Path(__file__).resolve().parent / "state" / "pushed.json"
@@ -20,7 +21,12 @@ def save_state(state: dict[str, dict[str, dict[str, str]]], path: Path = STATE_P
     """Write the state sorted and indented so the timer's commits diff cleanly."""
     path.parent.mkdir(parents=True, exist_ok=True)
     body = {"posts": {slug: dict(sorted(chs.items())) for slug, chs in sorted(state.items())}}
-    path.write_text(json.dumps(body, indent=2, sort_keys=False) + "\n", encoding="utf-8")
+    # Written beside the file and swapped in: push.py saves after every createPost, and a
+    # run killed halfway through a plain write would leave a truncated file, which the
+    # next Sunday cannot read and which no longer says what Buffer already holds.
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(body, indent=2, sort_keys=False) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
 
 
 def record(
