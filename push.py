@@ -91,30 +91,36 @@ def telegram_text(
     by_slug: dict[str, posts_mod.Post],
     base: str,
     *,
-    scheduled: int,
+    scheduled: list[schedule.Planned],
     alerts: list[str],
     runs_out: date | None,
     write_ahead: bool,
     dry_run: bool,
 ) -> str:
     """The Sunday preview: what was queued, next up, and any reconnect or content alert."""
-    counts = {ch: sum(1 for p in plan if p.channel == ch) for ch in schedule.CHANNELS}
+    # A live run reports what Buffer took, not what was planned: when Facebook lost its
+    # sign-in, planned numbers read "Facebook 2" on a night Facebook got nothing.
+    shown = plan if dry_run else scheduled
+    counts = {ch: sum(1 for p in shown if p.channel == ch) for ch in schedule.CHANNELS}
     head = "DRY RUN · " if dry_run else ""
     lines = [
         f"{head}AIREP social · {run_day:%a %d %b %Y}",
-        f"Scheduled {scheduled} of {len(plan)} posts in Buffer "
+        f"Scheduled {len(scheduled)} of {len(plan)} posts in Buffer "
         f"(LinkedIn {counts['linkedin']}, Facebook {counts['facebook']}):",
     ]
-    times = " / ".join(
-        f"{CHANNEL_LABEL[ch]} {schedule.POST_TIMES[ch]:%H:%M}" for ch in schedule.CHANNELS
-    )
     seen: set[str] = set()
     for item in plan:
         if item.slug in seen:
             continue
         seen.add(item.slug)
         post = by_slug[item.slug]
-        lines.append(f"• {item.date:%a %d %b} · {post.slot} · {times}")
+        channels = {p.channel for p in shown if p.slug == item.slug}
+        times = " / ".join(
+            f"{CHANNEL_LABEL[ch]} {schedule.POST_TIMES[ch]:%H:%M}"
+            for ch in schedule.CHANNELS
+            if ch in channels
+        )
+        lines.append(f"• {item.date:%a %d %b} · {post.slot} · {times or 'not scheduled'}")
         lines.append(f"  {asset_url(base, post)}")
     for alert in alerts:
         lines.append(f"⚠ {alert}")
@@ -301,7 +307,7 @@ def main(argv: list[str] | None = None) -> int:
                 plan,
                 by_slug,
                 base,
-                scheduled=0,
+                scheduled=[],
                 alerts=[],
                 runs_out=runs_out,
                 write_ahead=write_ahead,
@@ -336,7 +342,7 @@ def main(argv: list[str] | None = None) -> int:
         else:
             usable.add(service)
 
-    scheduled = 0
+    scheduled: list[schedule.Planned] = []
     checked: dict[str, bool] = {}
     for item in plan:
         if item.channel not in usable:
@@ -375,7 +381,7 @@ def main(argv: list[str] | None = None) -> int:
             datetime.now(schedule.AEST).isoformat(timespec="seconds"),
         )
         state_mod.save_state(pushed, args.state)  # after each, so a crash keeps progress
-        scheduled += 1
+        scheduled.append(item)
         print(f"  scheduled {item.slug} {item.channel} -> Buffer post {post_id}")
 
     text = telegram_text(
