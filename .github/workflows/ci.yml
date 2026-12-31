@@ -49,7 +49,7 @@ jobs:
 
   live:
     # Not on a pull request: Pages serves main, and a new asset is not on it yet.
-    if: true # TEMPORARY: prove the live check from a pull request once
+    if: github.event_name != 'pull_request'
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 15
