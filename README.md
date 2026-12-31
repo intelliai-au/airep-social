@@ -221,7 +221,7 @@ Pages and Telegram stubbed, `deploy/run.sh` and `author.py` against throwaway re
 systemd units, and every real post in `content/` and `content/held/`: its film or picture
 exists, its template renders, no field is misspelt. `tests/__init__.py` makes any
 connection from a test fail, so none can reach Buffer or Telegram. The tests that need
-Chromium or mpv skip where those are missing, except in CI.
+Chromium or mpv skip where those are missing; CI always has Chromium.
 
 CI (`.github/workflows/ci.yml`) runs both commands on every pull request and push to
 `main`, on GitHub's own runners: the repo is public, so a stranger's pull request must

@@ -27,7 +27,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      # A test that needs mpv or Chromium fails here instead of skipping.
+      # A test that needs Chromium or Pillow fails here instead of skipping.
       AIREP_SOCIAL_NO_SKIPS: "1"
     steps:
       - uses: actions/checkout@v7
@@ -40,11 +40,14 @@ jobs:
           cache-dependency-path: requirements*.txt
       - run: pip install -r requirements-dev.txt
       - run: ruff check .
-      - name: Chromium and mpv
+      - run: playwright install --only-shell chromium
+      # Ubuntu's mirror took 20 seconds one run and 5 minutes the next, so mpv gets 90
+      # seconds; without it only the two film-encoding tests skip.
+      - name: mpv
         run: |
-          playwright install --only-shell chromium
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends mpv
+          sudo timeout 90 sh -c 'apt-get update -qq &&
+            apt-get install -y -qq --no-install-recommends mpv' ||
+            echo "::warning::mpv did not install in time; two film-encoding tests skip"
       - run: python -m unittest -b --durations 5
 
   live:

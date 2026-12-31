@@ -113,7 +113,7 @@ class ShootTests(unittest.TestCase):
 class EncodeTests(unittest.TestCase):
     def test_mpv_encodes_a_frame_sequence_to_mp4(self) -> None:
         if not shutil.which("mpv"):
-            skip(self, "mpv not installed")
+            self.skipTest("mpv not installed")
         try:
             from PIL import Image
         except ImportError:  # pragma: no cover
@@ -134,7 +134,7 @@ class EncodeTests(unittest.TestCase):
     def test_a_laptop_film_is_scaled_down_to_its_css_size(self) -> None:
         # 2880 x 1800 frames are past H.264 level 4.0; the film is encoded at 1440 x 900.
         if not shutil.which("mpv"):
-            skip(self, "mpv not installed")
+            self.skipTest("mpv not installed")
         try:
             from PIL import Image
         except ImportError:  # pragma: no cover
