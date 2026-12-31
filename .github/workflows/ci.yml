@@ -1,0 +1,70 @@
+# Lint and tests on every pull request and push to main, then a check that what is live
+# is healthy: GitHub Pages serves the coming posts' assets, and last Sunday's run
+# scheduled what it should have. Nothing here holds a secret or can post anything.
+name: CI
+
+on:
+  # main only: a branch with an open PR would otherwise run everything twice.
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 22 * * 0" # Monday 08:00 AEST, after Sunday's 18:00 run
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    # GitHub's own runner, not the home box: the repo is public, so anybody can open a
+    # pull request, and its code must never run on Keiran's machine. A public repo's
+    # hosted minutes are free.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # A test that needs mpv or Chromium fails here instead of skipping.
+      AIREP_SOCIAL_NO_SKIPS: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - name: Chromium and mpv
+        run: |
+          playwright install --only-shell chromium
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends mpv
+      - run: python -m unittest -b --durations 5
+
+  live:
+    # Not on a pull request: Pages serves main, and a new asset is not on it yet.
+    if: true # TEMPORARY: prove the live check from a pull request once
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml requests
+      # A push deploys Pages at the same time as this runs, so give it time to land.
+      - name: Pages serves every coming post's asset
+        run: python check_live.py --pages --wait 600
+      # Not on a push: a post added midweek is not due to be scheduled until Sunday.
+      - name: Last Sunday's run scheduled everything
+        if: ${{ !cancelled() && github.event_name != 'push' }}
+        run: python check_live.py --queue

@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
 
 import shots
+from tests import skip
 
 
 class SiteListTests(unittest.TestCase):
@@ -60,14 +64,60 @@ class SiteListTests(unittest.TestCase):
         self.assertEqual(shots.PHONE[1] * shots.DEVICE_SCALE % 2, 0)
 
 
+class ShootTests(unittest.TestCase):
+    """shoot() and main() with a stand-in browser (test_browser.py uses a real one)."""
+
+    def _films(self, films: str) -> list[str]:
+        browser = mock.MagicMock()
+        page = browser.new_context.return_value.new_page.return_value
+        page.evaluate.return_value = 900
+        page.viewport_size = {"height": 844}
+        site = shots.Site("acme", "Acme", "https://acme.au", "acme.au", pages=("/prices/",))
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            (out / "video").mkdir()
+            (out / site.film).write_bytes(b"already filmed")
+            with mock.patch.object(shots, "_film") as film:
+                shots.shoot(site, browser, out, films=films, log=lambda _m: None)
+        return [call.args[1].name for call in film.call_args_list]
+
+    def test_a_film_is_made_only_when_asked_for_or_missing(self) -> None:
+        # Every new film is a few MB more in git for good.
+        new = ["website_acme_laptop.mp4", "website_acme-prices_scroll.mp4"]
+        self.assertEqual(self._films("never"), [])
+        self.assertEqual(self._films("missing"), new)
+        self.assertEqual(self._films("always"), ["website_acme_scroll.mp4", *new])
+
+    def test_one_site_down_does_not_stop_the_others_but_fails_the_run(self) -> None:
+        tried: list[str] = []
+
+        def shoot(site: shots.Site, *_a: object, **_k: object) -> None:
+            tried.append(site.slug)
+            if len(tried) == 1:
+                raise TimeoutError("site down")
+
+        sync_api = mock.MagicMock()
+        with (
+            mock.patch.dict(
+                sys.modules, {"playwright": mock.MagicMock(), "playwright.sync_api": sync_api}
+            ),
+            mock.patch.object(shots, "shoot", shoot),
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
+            code = shots.main(["--films", "never"])
+        self.assertEqual(code, 1)
+        self.assertEqual(tried, [s.slug for s in shots.load_sites()])
+        self.assertIn("site down", err.getvalue())
+
+
 class EncodeTests(unittest.TestCase):
     def test_mpv_encodes_a_frame_sequence_to_mp4(self) -> None:
         if not shutil.which("mpv"):
-            self.skipTest("mpv not installed")
+            skip(self, "mpv not installed")
         try:
             from PIL import Image
         except ImportError:  # pragma: no cover
-            self.skipTest("Pillow not installed")
+            skip(self, "Pillow not installed")
         with tempfile.TemporaryDirectory() as tmp:
             frames = Path(tmp) / "frames"
             frames.mkdir()
@@ -84,11 +134,11 @@ class EncodeTests(unittest.TestCase):
     def test_a_laptop_film_is_scaled_down_to_its_css_size(self) -> None:
         # 2880 x 1800 frames are past H.264 level 4.0; the film is encoded at 1440 x 900.
         if not shutil.which("mpv"):
-            self.skipTest("mpv not installed")
+            skip(self, "mpv not installed")
         try:
             from PIL import Image
         except ImportError:  # pragma: no cover
-            self.skipTest("Pillow not installed")
+            skip(self, "Pillow not installed")
         with tempfile.TemporaryDirectory() as tmp:
             frames = Path(tmp) / "frames"
             frames.mkdir()

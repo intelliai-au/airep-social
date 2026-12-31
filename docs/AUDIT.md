@@ -53,11 +53,10 @@ this file; the list below is what was left alone, and why. Nothing here is urgen
 
 ## Left alone: code quality
 
-5. **No CI.** `ruff check .` and the tests run only by hand and inside an authoring run.
-   The tests need only `pyyaml` and `requests` and now pass on any machine, so a small
-   workflow on the home-box runners would do it.
-6. **`requirements.txt` gives lower bounds only, and ruff is not in it.** The sibling
-   repos pin ruff (0.16.x) so a new release cannot turn the lint red by itself.
+5. **No CI.** Done on 31 Dec 2026: `.github/workflows/ci.yml`, on GitHub's runners and not
+   the home box, because the repo is public.
+6. **`requirements.txt` gives lower bounds only.** ruff is pinned since 31 Dec 2026
+   (`requirements-dev.txt`); the others still float.
 7. **`push.main` is about 170 lines.** The live loop could be its own function. Left as
    it is because the Sunday job is live and the change would be pure reshuffling.
 8. **A `state/pushed.json` that does not parse ends the Sunday run with a traceback and no

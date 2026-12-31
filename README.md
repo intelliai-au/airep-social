@@ -32,6 +32,7 @@ early, which is fine.
 | `build.py` | Renders missing PNGs with Playwright; flattens legacy PNGs to RGB |
 | `shots.py` | Screenshots and films the client sites for the website showcase posts |
 | `push.py` | Schedules the next 14 days in Buffer; dry run by default |
+| `check_live.py` | Checks the live side: Pages serves the assets, last Sunday scheduled its posts |
 | `deploy/` | The systemd user units and the script the timer runs |
 
 ## Cadence
@@ -211,12 +212,30 @@ By hand, the same thing is a YAML file per post, `python build.py` to render it,
 ## Tests
 
 ```
-python -m unittest -v
+python -m unittest -b          # about 10 seconds; needs requirements-dev.txt
 ruff check .
 ```
 
-The tests cover the cadence and Christmas gap, the 6-a-channel cap, the dry run, the
-state file, the content rules (including that an `image`, `video`, `template` or
-`fields.shot` can only name a file in its own folder), `build.py`'s skip-existing logic,
-the authoring run's guards and the systemd units. They never touch
-Buffer or the network.
+They cover the cadence and the 6-a-channel cap, a whole `push.py --live` run with Buffer,
+Pages and Telegram stubbed, `deploy/run.sh` and `author.py` against throwaway repos, the
+systemd units, and every real post in `content/` and `content/held/`: its film or picture
+exists, its template renders, no field is misspelt. `tests/__init__.py` makes any
+connection from a test fail, so none can reach Buffer or Telegram. The tests that need
+Chromium or mpv skip where those are missing, except in CI.
+
+CI (`.github/workflows/ci.yml`) runs both commands on every pull request and push to
+`main`, on GitHub's own runners: the repo is public, so a stranger's pull request must
+never run on the home box.
+
+## Is it live and healthy?
+
+```
+python check_live.py --pages   # Pages serves every coming post's asset, the right file
+python check_live.py --queue   # last Sunday's run scheduled all it should have
+```
+
+CI runs the first after every push to `main`, and both every Monday at 08:00 AEST. A red
+Monday run names each post that is not in Buffer. That usually means a page needs
+reconnecting in Buffer, or the home box was off on Sunday, which is why the check does not
+run there. The next Sunday run picks up whatever is still ahead. A post added midweek
+also shows under `--queue` until its Sunday.

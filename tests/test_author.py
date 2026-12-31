@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sys
 import tempfile
 import unittest
 import unittest.mock
@@ -10,10 +9,8 @@ from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-import author  # noqa: E402
-import schedule  # noqa: E402
+import author
+import schedule
 
 
 class PlanningTests(unittest.TestCase):
@@ -187,12 +184,11 @@ class DryRunTests(unittest.TestCase):
         self.assertIn("# Write the AIREP social posts for December 2026", text)
 
     def test_today_requires_dry_run(self) -> None:
-        with self.assertRaises(SystemExit):
+        import contextlib
+        import io
+
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             author.main(["write", "--today", "2026-11-08"])
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class GuardTests(unittest.TestCase):
@@ -245,7 +241,8 @@ class GuardTests(unittest.TestCase):
             git("mv", "templates/feature.html", "site/images/feature.html")
             git("commit", "-q", "-m", "write: tidy")
             report = author.RunReport("write")
-            self.assertFalse(author.guard(wt, base, report))
+            with unittest.mock.patch("builtins.print"):
+                self.assertFalse(author.guard(wt, base, report))
             self.assertIn("templates/feature.html", "\n".join(report.lines))
 
     def test_a_side_branch_merged_by_the_session_is_checked(self) -> None:
@@ -258,7 +255,8 @@ class GuardTests(unittest.TestCase):
             git("checkout", "-q", "author/write-2027-01")
             git("merge", "-q", "--no-ff", "-m", "write: merge", "side")
             report = author.RunReport("write")
-            self.assertFalse(author.guard(wt, base, report))
+            with unittest.mock.patch("builtins.print"):
+                self.assertFalse(author.guard(wt, base, report))
             self.assertIn("push.py", "\n".join(report.lines))
 
     def test_main_merged_in_by_catch_up_does_not_count_against_the_session(self) -> None:
@@ -351,15 +349,8 @@ class LandTests(unittest.TestCase):
     def _git(*args: str, cwd: Path) -> str:
         import subprocess
 
-        env = {
-            **author.os.environ,
-            "GIT_AUTHOR_NAME": "t",
-            "GIT_AUTHOR_EMAIL": "t@example.com",
-            "GIT_COMMITTER_NAME": "t",
-            "GIT_COMMITTER_EMAIL": "t@example.com",
-        }
         return subprocess.run(
-            ["git", *args], cwd=cwd, env=env, check=True, capture_output=True, text=True
+            ["git", *args], cwd=cwd, check=True, capture_output=True, text=True
         ).stdout
 
     def _repo(self, tmp: Path) -> tuple[Path, Path, str, str]:
@@ -566,3 +557,7 @@ class ResumeTests(unittest.TestCase):
                 )
             self.assertEqual(sessions, ["write"])
             self.assertFalse(report.ok)
+
+
+if __name__ == "__main__":
+    unittest.main()

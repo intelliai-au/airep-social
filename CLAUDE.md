@@ -102,6 +102,7 @@ holds the exact briefs the runs use. A content session changes only `content/`,
 ## Validation
 
 ```
-ruff check . && python -m unittest -v
+ruff check . && python -m unittest -b
+python check_live.py --queue           # did last Sunday schedule everything? reads only
 python push.py --today 2026-11-15      # dry run of a Sunday; sends nothing
 ```
