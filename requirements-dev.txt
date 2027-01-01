@@ -1,0 +1,4 @@
+# What CI installs: the box's own packages plus the linter. ruff is pinned so a new
+# release with new default rules cannot turn an untouched tree red.
+-r requirements.txt
+ruff==0.16.5

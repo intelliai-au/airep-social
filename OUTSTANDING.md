@@ -90,7 +90,7 @@ Buffer's guide: https://support.buffer.com/article/568-connecting-your-instagram
   - Decide what happens to posts with no Instagram caption: skip them, or fall back to the
     Facebook text minus the link.
 - Instagram posts need a picture or video. The feed takes the 4:5 cuts; Reels take 9:16.
-- Run `python -m unittest` (currently 117 tests), then a dry run with `push.py`.
+- Run `python -m unittest` (CI runs them too), then a dry run with `push.py`.
   **Never run `push.py --live` by hand.** The timer does that.
 
 ## 3. The content runs out on 25 Feb 2027

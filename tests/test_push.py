@@ -323,10 +323,6 @@ class TelegramTextTests(unittest.TestCase):
         self.assertLessEqual(len(text), 3500)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class HeadRetryTests(unittest.TestCase):
     """Pages may still be rebuilding when push.py runs, so a HEAD miss is retried."""
 
@@ -386,3 +382,7 @@ class SentListingTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("2026-01-02 linkedin  p1  First line", out.getvalue())
         self.assertNotIn("['First line']", out.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

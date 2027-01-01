@@ -7,7 +7,7 @@ import fcntl
 import os
 import re
 import shlex
-import stat
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -68,6 +68,12 @@ class UnitFileTests(unittest.TestCase):
             self.assertIn(f"Unit=airep-social-author@{phase}.service\n", timer)
             self.assertIn("02:00:00\n", timer)
 
+    def test_the_push_runs_every_sunday_evening_even_after_a_sleep(self) -> None:
+        text = (DEPLOY / "airep-social.timer").read_text(encoding="utf-8")
+        self.assertIn("\nOnCalendar=Sun *-*-* 18:00:00\n", text)
+        self.assertIn("\nPersistent=true\n", text)
+        self.assertIn("\nWantedBy=timers.target\n", text)
+
     def test_the_push_can_outwait_an_author_run(self) -> None:
         # run.sh waits for the lock an author run holds (up to its own 3h timeout), so
         # the push's start timeout must cover that wait plus its own work.
@@ -87,35 +93,41 @@ class UnitFileTests(unittest.TestCase):
 class RunShTests(unittest.TestCase):
     """run.sh against a throwaway repo and a stand-in python; no network, no Buffer."""
 
+    @classmethod
+    def setUpClass(cls) -> None:
+        # Built once and copied for each test: nine git commands a test was most of the
+        # suite's time.
+        tmp = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(tmp.cleanup)
+        cls.template = Path(tmp.name)
+        repo = cls.template / "repo"
+        (repo / "deploy").mkdir(parents=True)
+        (repo / "state").mkdir()
+        (repo / "site" / "images").mkdir(parents=True)
+        (repo / "deploy" / "run.sh").write_bytes((DEPLOY / "run.sh").read_bytes())
+        (repo / "state" / "pushed.json").write_text('{\n  "posts": {}\n}\n')
+
+        def git(*args: str) -> None:
+            subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+        git("init", "-q", "-b", "main")
+        git("add", "-A")
+        git("commit", "-q", "-m", "init")
+        git("clone", "-q", "--bare", ".", "../origin.git")
+        git("remote", "add", "origin", "../origin.git")
+        git("fetch", "-q", "origin")
+        git("branch", "-q", "--set-upstream-to=origin/main", "main")
+
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
         tmp = Path(self._tmp.name)
+        shutil.copytree(self.template, tmp, dirs_exist_ok=True)
         self.repo = tmp / "repo"
-        (self.repo / "deploy").mkdir(parents=True)
-        (self.repo / "state").mkdir()
-        (self.repo / "site" / "images").mkdir(parents=True)
-        (self.repo / "deploy" / "run.sh").write_bytes((DEPLOY / "run.sh").read_bytes())
-        (self.repo / "state" / "pushed.json").write_text('{\n  "posts": {}\n}\n')
-        self.env = env = {
-            **os.environ,
-            "GIT_AUTHOR_NAME": "t",
-            "GIT_AUTHOR_EMAIL": "t@x",
-            "GIT_COMMITTER_NAME": "t",
-            "GIT_COMMITTER_EMAIL": "t@x",
-        }
-        self._git("init", "-q", "-b", "main")
-        self._git("add", "-A")
-        self._git("commit", "-q", "-m", "init")
-        origin = tmp / "origin.git"
-        subprocess.run(
-            ["git", "clone", "-q", "--bare", str(self.repo), str(origin)], check=True, env=env
-        )
-        self._git("remote", "add", "origin", str(origin))
-        self._git("fetch", "-q", "origin")
-        self._git("branch", "-q", "--set-upstream-to=origin/main", "main")
+        self.origin = tmp / "origin.git"
         # The stand-in python logs each call. build.py changes nothing and exits
         # $FAKE_BUILD_STATUS; push.py --live records a post (as the real one does after
-        # Buffer accepts it) and then exits 1 for an alert.
+        # Buffer accepts it) and exits $FAKE_PUSH_STATUS, 1 (an alert) unless told.
         self.calls = tmp / "calls.log"
         self.fake_py = tmp / "fakepy"
         self.fake_py.write_text(
@@ -135,27 +147,56 @@ class RunShTests(unittest.TestCase):
             '      git -C "$FAKE_RACE" commit -q --allow-empty -m race\n'
             '      git -C "$FAKE_RACE" push -q origin main\n'
             "    fi\n"
-            "    exit 1 ;;\n"
+            '    exit "${FAKE_PUSH_STATUS:-1}" ;;\n'
             "esac\n"
         )
-        self.fake_py.chmod(self.fake_py.stat().st_mode | stat.S_IXUSR)
+        self.fake_py.chmod(0o755)
+        # `sleep` logs instead of waiting: run.sh gives Pages 90 seconds to rebuild. What
+        # origin holds by then is logged with it.
+        self.bin = tmp / "bin"
+        self.bin.mkdir()
+        (self.bin / "sleep").write_text(
+            "#!/usr/bin/env bash\n"
+            'echo "sleep $1, origin at: $(git log -1 --format=%s origin/main)" >> "$FAKE_LOG"\n'
+        )
+        (self.bin / "sleep").chmod(0o755)
         # A lock of the test's own: the default is the one author.py holds, and an
         # author run's session runs this suite, so sharing it would wait on itself.
         self.lock = tmp / "run.lock"
         self.run_env = {
-            **env,
+            **os.environ,
+            "PATH": f"{self.bin}:{os.environ['PATH']}",
             "AIREP_SOCIAL_PYTHON": str(self.fake_py),
             "AIREP_SOCIAL_LOCK": str(self.lock),
             "FAKE_LOG": str(self.calls),
         }
 
-    def tearDown(self) -> None:
-        self._tmp.cleanup()
-
     def _git(self, *args: str) -> str:
         return subprocess.run(
-            ["git", *args], cwd=self.repo, check=True, capture_output=True, text=True, env=self.env
+            ["git", *args], cwd=self.repo, check=True, capture_output=True, text=True
         ).stdout
+
+    def test_a_clean_sunday_succeeds_and_leaves_nothing_behind(self) -> None:
+        # Every other test here ends in a failed unit; this one says a good run is green.
+        result = self._run_sh(FAKE_PUSH_STATUS="0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self._calls(), ["build.py", "push.py --live"])
+        self.assertIn("chore(state)", self._git("log", "-1", "--format=%s", "origin/main"))
+        self.assertEqual(self._git("status", "--porcelain"), "")
+
+    def test_new_images_reach_origin_and_pages_gets_time_before_the_push(self) -> None:
+        # push.py HEAD-checks each asset, so an image still only on the box is skipped.
+        result = self._run_sh(FAKE_IMAGE="1", FAKE_PUSH_STATUS="0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            self._calls(),
+            [
+                "build.py",
+                "sleep 90, origin at: chore(build): render images for the next fortnight",
+                "push.py --live",
+            ],
+        )
+        self.assertIn("site/images/x.png", self._git("ls-tree", "-r", "--name-only", "origin/main"))
 
     def test_state_is_committed_and_pushed_even_when_push_py_reports_alerts(self) -> None:
         # push.py exits 1 whenever the run had an alert (a disconnected page is a
@@ -182,9 +223,8 @@ class RunShTests(unittest.TestCase):
         # Sunday stopped at `git pull --ff-only` with nothing scheduled and nobody told.
         other = Path(self._tmp.name) / "other"
         subprocess.run(
-            ["git", "clone", "-q", self._git("remote", "get-url", "origin").strip(), str(other)],
+            ["git", "clone", "-q", str(self.origin), str(other)],
             check=True,
-            env=self.env,
         )
         result = self._run_sh(FAKE_RACE=str(other))
         self.assertNotEqual(result.returncode, 0, "push.py's alert still fails the unit")
@@ -197,8 +237,7 @@ class RunShTests(unittest.TestCase):
     def test_an_image_push_that_fails_still_runs_the_push(self) -> None:
         # push_main giving up on the rendered images (GitHub refusing the push) ended the
         # run under set -e before push.py: nothing scheduled and no Telegram at all.
-        origin = Path(self._git("remote", "get-url", "origin").strip())
-        hook = origin / "hooks" / "pre-receive"
+        hook = self.origin / "hooks" / "pre-receive"
         hook.write_text("#!/bin/sh\necho refused >&2\nexit 1\n")
         hook.chmod(0o755)
         result = self._run_sh(FAKE_IMAGE="1")
@@ -212,16 +251,14 @@ class RunShTests(unittest.TestCase):
         # pages went quiet and nobody was told.
         other = Path(self._tmp.name) / "other"
         subprocess.run(
-            ["git", "clone", "-q", self._git("remote", "get-url", "origin").strip(), str(other)],
+            ["git", "clone", "-q", str(self.origin), str(other)],
             check=True,
-            env=self.env,
         )
         subprocess.run(
             ["git", "-C", str(other), "commit", "-q", "--allow-empty", "-m", "theirs"],
             check=True,
-            env=self.env,
         )
-        subprocess.run(["git", "-C", str(other), "push", "-q"], check=True, env=self.env)
+        subprocess.run(["git", "-C", str(other), "push", "-q"], check=True)
         self._git("commit", "-q", "--allow-empty", "-m", "ours")
         result = self._run_sh()
         self.assertNotEqual(result.returncode, 0)
@@ -246,7 +283,7 @@ class RunShTests(unittest.TestCase):
             )
             try:
                 with self.assertRaises(subprocess.TimeoutExpired):
-                    proc.wait(timeout=1.5)
+                    proc.wait(timeout=0.7)
                 self.assertEqual(self._calls(), [], "ran while the lock was held")
             finally:
                 fcntl.flock(held, fcntl.LOCK_UN)

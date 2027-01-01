@@ -9,6 +9,7 @@ from pathlib import Path
 
 import build
 import posts
+from tests import skip
 
 
 def _post(slug: str, image: str, template: str | None = "field_note", **kw) -> posts.Post:
@@ -184,7 +185,7 @@ class BuildTests(unittest.TestCase):
         try:
             from PIL import Image
         except ImportError:  # pragma: no cover - Pillow is in the venv the timer uses
-            self.skipTest("Pillow not installed")
+            skip(self, "Pillow not installed")
         legacy = Path(self._tmp.name) / "legacy"
         legacy.mkdir()
         Image.new("RGBA", (4, 4), (0, 0, 0, 0)).save(legacy / "AIREP-Educational-99.png")
