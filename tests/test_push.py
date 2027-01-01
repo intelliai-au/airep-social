@@ -309,7 +309,7 @@ class TelegramTextTests(unittest.TestCase):
             plan,
             by_slug,
             "https://pages/site/",
-            scheduled=12,
+            scheduled=plan,
             alerts=["facebook page is no longer authorised"],
             runs_out=date(2026, 11, 26),
             write_ahead=True,
@@ -321,6 +321,54 @@ class TelegramTextTests(unittest.TestCase):
         self.assertIn("⚠ facebook page is no longer authorised", text)
         self.assertIn("Content runs out Thu 26 Nov", text)
         self.assertLessEqual(len(text), 3500)
+
+    def test_a_disconnected_page_is_not_counted_as_scheduled(self) -> None:
+        # 27 Dec 2026: Facebook had lost its sign-in and got nothing, but the summary said
+        # "LinkedIn 2, Facebook 2" and gave every post a Facebook time.
+        with tempfile.TemporaryDirectory() as tmp:
+            env_path = Path(tmp) / "env"
+            env_path.write_text(
+                "BUFFER_API_KEY=k\nBUFFER_LINKEDIN_CHANNEL_ID=l\n"
+                "BUFFER_FACEBOOK_CHANNEL_ID=f\nASTRID_WEBHOOK_URL=u\n"
+            )
+            os.chmod(env_path, 0o600)
+            channels = [
+                {"id": "l", "service": "linkedin", "isDisconnected": False},
+                {"id": "f", "service": "facebook", "isDisconnected": True},
+            ]
+            sent: list[str] = []
+            with (
+                unittest.mock.patch.object(
+                    push, "_now", lambda _t: datetime(2026, 11, 15, 18, 0, tzinfo=schedule.AEST)
+                ),
+                unittest.mock.patch.object(buffer_api, "list_channels", lambda _k: channels),
+                unittest.mock.patch.object(buffer_api, "create_post", lambda *_a: "id"),
+                unittest.mock.patch.object(push, "notify", lambda _u, _s, text: sent.append(text)),
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                live = ["--live", "--env", str(env_path), "--skip-head"]
+                code = push.main([*live, "--state", str(Path(tmp) / "pushed.json")])
+        self.assertEqual(code, 1)
+        self.assertIn("Scheduled 6 of 12 posts in Buffer (LinkedIn 6, Facebook 0)", sent[0])
+        self.assertIn("LI 07:30", sent[0])
+        self.assertNotIn("FB 18:30", sent[0])
+        self.assertIn("⚠ facebook page is no longer authorised", sent[0])
+
+    def test_a_post_no_page_took_says_so(self) -> None:
+        post_list = posts.load_posts()
+        plan = schedule.plan(post_list, push._now("2026-11-15"), {})
+        text = push.telegram_text(
+            date(2026, 11, 15),
+            plan,
+            {p.slug: p for p in post_list},
+            "https://pages/site/",
+            scheduled=[],
+            alerts=[],
+            runs_out=date(2026, 11, 26),
+            write_ahead=False,
+            dry_run=False,
+        )
+        self.assertIn("Tue 17 Nov · feature · not scheduled", text)
 
 
 class HeadRetryTests(unittest.TestCase):
